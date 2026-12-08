@@ -474,6 +474,28 @@ router.put('/reject/:id', protect, authorize('librarian'), async (req, res) => {
       message: `Your registration was rejected. Reason: ${reason || 'Application rejected'}`,
     });
 
+    // Send registration rejection email to user (non-blocking)
+    if (user.email) {
+      const { sendEmail, buildLibraryEmailHtml } = require('../utils/emailHelper');
+      const rejectReasonText = reason || 'Application rejected';
+      sendEmail({
+        to: user.email,
+        subject: 'Kawudulla Library — Registration Status Update',
+        text: `Hello ${user.name}, unfortunately your library registration was rejected. Reason: ${rejectReasonText}. Please contact the librarian if you need assistance.`,
+        html: buildLibraryEmailHtml({
+          title: 'Registration Declined',
+          greeting: user.name,
+          bodyHtml: `
+            <p>Unfortunately, your registration with the <strong>Kawudulla Library Management System</strong> was <strong style="color: #b91c1c;">rejected</strong>.</p>
+            <div style="background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 14px 16px; margin: 14px 0;">
+              <p style="margin: 4px 0;"><strong>Reason:</strong> ${rejectReasonText}</p>
+            </div>
+          `,
+          footerNote: 'Please contact the school librarian if you believe this was a mistake or would like to reapply.',
+        }),
+      });
+    }
+
     // Return user without password
     const userResponse = await User.findById(user._id).select('-password -resetToken -resetTokenExpiry');
 
