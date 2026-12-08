@@ -151,7 +151,8 @@ export default function BookProfileModal({ book, isOpen, onClose }) {
           <button
             onClick={() => {
               onClose();
-              navigate('/books');
+              const targetQuery = book.bookId || book.title || '';
+              navigate(targetQuery ? `/books?search=${encodeURIComponent(targetQuery)}` : '/books');
             }}
             className="px-4 py-2 text-xs font-bold text-white bg-[#9E0D0D] hover:bg-[#7F0A0A] rounded-xl transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer"
           >

@@ -6,7 +6,7 @@
 // - It allows the librarian to search, add new books, edit existing books, and delete books.
 // ==================================================================================
 import React, { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import api from '../../api/axios';
 import DashboardLayout from '../../components/layout/DashboardLayout';
@@ -65,9 +65,18 @@ const getStatusBadgeStyle = (status) => {
 export default function BookManagement() {
   const { user, token } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [books, setBooks] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(() => searchParams.get('search') || '');
+
+  useEffect(() => {
+    const q = searchParams.get('search');
+    if (q !== null) {
+      setSearch(q);
+      setCurrentPage(1);
+    }
+  }, [searchParams]);
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [overdueBookIds, setOverdueBookIds] = useState([]);
   const [sortBy, setSortBy] = useState('bookId');

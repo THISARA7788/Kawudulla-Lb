@@ -188,42 +188,48 @@ export default function StudentDashboardMain() {
             <p className="text-[10.5px] text-slate-400 mt-0.5">Explore the catalog to discover books you love</p>
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3.5">
-            {recommendations.slice(0, 5).map((book) => (
-              <div
-                key={book._id}
-                onClick={() => setSelectedBook(book)}
-                className="bg-white hover:bg-white rounded-xl p-2.5 border border-slate-200/80 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 cursor-pointer flex flex-col group active:scale-[0.98]"
-              >
-                <div className="w-full aspect-[3/4] rounded-lg bg-slate-100 overflow-hidden mb-2 relative shadow-xs">
-                  {book.coverImageUrl ? (
-                    <img
-                      src={book.coverImageUrl}
-                      alt={book.title}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                    />
-                  ) : (
+          <div className="book-marquee-viewport">
+            <div className="book-marquee-track">
+              {[0, 1].map((dupIdx) => (
+                <div key={dupIdx} className="flex gap-3.5 pr-3.5 shrink-0">
+                  {recommendations.slice(0, 5).map((book) => (
                     <div
-                      className="w-full h-full flex items-center justify-center text-white/80 transition-transform duration-300 group-hover:scale-105"
-                      style={{ background: getEmptyBookCoverBackground(book) }}
+                      key={`${dupIdx}-${book._id}`}
+                      onClick={() => setSelectedBook(book)}
+                      className="w-[155px] sm:w-[175px] md:w-[190px] shrink-0 bg-white hover:bg-white rounded-xl p-2.5 border border-slate-200/80 shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all duration-200 cursor-pointer flex flex-col group active:scale-[0.98]"
                     >
-                      <span className="material-symbols-outlined" style={{ fontSize: 26 }}>menu_book</span>
+                      <div className="w-full aspect-[3/4] rounded-lg bg-slate-100 overflow-hidden mb-2 relative shadow-xs">
+                        {book.coverImageUrl ? (
+                          <img
+                            src={book.coverImageUrl}
+                            alt={book.title}
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                          />
+                        ) : (
+                          <div
+                            className="w-full h-full flex items-center justify-center text-white/80 transition-transform duration-300 group-hover:scale-105"
+                            style={{ background: getEmptyBookCoverBackground(book) }}
+                          >
+                            <span className="material-symbols-outlined" style={{ fontSize: 26 }}>menu_book</span>
+                          </div>
+                        )}
+                      </div>
+                      <h4 className="text-xs font-bold text-slate-800 truncate group-hover:text-[#9E0D0D] transition-colors leading-tight">
+                        {book.title}
+                      </h4>
+                      <p className="text-[10px] text-slate-400 truncate mt-0.5">
+                        {book.author}
+                      </p>
+                      <div className="mt-2 pt-1.5 border-t border-slate-100 flex items-center justify-between">
+                        <span className="text-[8.5px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-100 truncate">
+                          {book.category || 'Recommended'}
+                        </span>
+                      </div>
                     </div>
-                  )}
+                  ))}
                 </div>
-                <h4 className="text-xs font-bold text-slate-800 truncate group-hover:text-[#9E0D0D] transition-colors leading-tight">
-                  {book.title}
-                </h4>
-                <p className="text-[10px] text-slate-400 truncate mt-0.5">
-                  {book.author}
-                </p>
-                <div className="mt-2 pt-1.5 border-t border-slate-100 flex items-center justify-between">
-                  <span className="text-[8.5px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-100 truncate">
-                    {book.category || 'Recommended'}
-                  </span>
-                </div>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
         )}
       </div>

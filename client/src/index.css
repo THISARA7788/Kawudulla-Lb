@@ -35,6 +35,35 @@
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
+/* ===== RECOMMENDED BOOKS MARQUEE (RIGHT TO LEFT) ===== */
+@keyframes book-marquee-ltr {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.book-marquee-viewport {
+  overflow: hidden;
+  position: relative;
+  -webkit-mask-image: linear-gradient(to right, transparent, black 4%, black 96%, transparent);
+  mask-image: linear-gradient(to right, transparent, black 4%, black 96%, transparent);
+}
+
+.book-marquee-track {
+  display: flex;
+  width: max-content;
+  padding: 0.25rem 0;
+  animation: book-marquee-ltr 26s linear infinite;
+  will-change: transform;
+}
+
+.book-marquee-viewport:hover .book-marquee-track {
+  animation-play-state: paused;
+}
+
 /* ===== LOGIN PAGE ===== */
 .login-page {
   display: flex;
