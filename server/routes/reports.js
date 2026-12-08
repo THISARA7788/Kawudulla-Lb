@@ -12,7 +12,8 @@ router.use(protect, authorize('librarian'));
 // GET /api/library/reports/dashboard
 router.get('/dashboard', async (req, res) => {
   try {
-    const totalBooks = await Book.countDocuments();
+    const activeBookFilter = { isDeleted: { $ne: true } };
+    const totalBooks = await Book.countDocuments(activeBookFilter);
     const totalMembers = await User.countDocuments({ status: 'active', role: { $ne: 'librarian' } });
     const totalTransactions = await Transaction.countDocuments();
     
@@ -30,8 +31,8 @@ router.get('/dashboard', async (req, res) => {
 
     const pendingRegistrations = await User.countDocuments({ status: 'pending', role: { $ne: 'librarian' } });
 
-    const availableBooks = await Book.aggregate([{ $group: { _id: null, total: { $sum: '$availableCopies' } } }]);
-    const totalCopies = await Book.aggregate([{ $group: { _id: null, total: { $sum: '$totalCopies' } } }]);
+    const availableBooks = await Book.aggregate([{ $match: activeBookFilter }, { $group: { _id: null, total: { $sum: '$availableCopies' } } }]);
+    const totalCopies = await Book.aggregate([{ $match: activeBookFilter }, { $group: { _id: null, total: { $sum: '$totalCopies' } } }]);
     const finesUnpaid = await Fine.aggregate([{ $match: { status: 'unpaid' } }, { $group: { _id: null, total: { $sum: '$amount' } } }]);
 
     // Calculate fines due today (unpaid fines created today)
@@ -58,6 +59,7 @@ router.get('/dashboard', async (req, res) => {
     // Calculate category breakdown directly on MongoDB server using aggregation (extremely fast)
     const categoriesMap = {};
     const categoriesData = await Book.aggregate([
+      { $match: activeBookFilter },
       { $group: { _id: '$category', count: { $sum: '$availableCopies' } } }
     ]);
     categoriesData.forEach(c => {
@@ -66,7 +68,7 @@ router.get('/dashboard', async (req, res) => {
     });
 
     // Fetch the top 3 most recently added books directly, requesting only needed fields
-    const recentBooks = await Book.find()
+    const recentBooks = await Book.find(activeBookFilter)
       .sort({ createdAt: -1 })
       .limit(3)
       .select('title author category coverImageUrl availableCopies totalCopies createdAt');
@@ -188,7 +190,7 @@ router.get('/members', async (req, res) => {
 // GET /api/library/reports/books (Whole Library Book Count & Inventory)
 router.get('/books', async (req, res) => {
   try {
-    const books = await Book.find().sort({ bookId: 1 }).lean();
+    const books = await Book.find({ isDeleted: { $ne: true } }).sort({ bookId: 1 }).lean();
 
     const totalTitles = books.length;
     const totalCopies = books.reduce((sum, b) => sum + (b.totalCopies || 1), 0);
@@ -236,6 +238,7 @@ router.get('/popular-books', async (req, res) => {
     ]);
 
     const leastPopular = await Book.aggregate([
+      { $match: { isDeleted: { $ne: true } } },
       {
         $lookup: {
           from: 'transactions',
@@ -252,6 +255,7 @@ router.get('/popular-books', async (req, res) => {
 
     // Category stats
     const categories = await Book.aggregate([
+      { $match: { isDeleted: { $ne: true } } },
       { $group: { _id: '$category', count: { $sum: 1 } } },
       { $sort: { count: -1 } },
     ]);

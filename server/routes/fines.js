@@ -144,6 +144,24 @@ router.get('/', async (req, res) => {
     const query = {};
     if (status && status !== 'all') query.status = status;
 
+    if (search && search.trim()) {
+      const q = search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const qRegex = new RegExp(q, 'i');
+      const [matchingUsers, matchingBooks, matchingTxns] = await Promise.all([
+        User.find({ $or: [{ name: qRegex }, { memberId: qRegex }] }, '_id'),
+        Book.find({ $or: [{ title: qRegex }, { bookId: qRegex }] }, '_id'),
+        Transaction.find({ transactionId: qRegex }, '_id'),
+      ]);
+
+      query.$or = [
+        { fineId: qRegex },
+        { user: { $in: matchingUsers.map((u) => u._id) } },
+        { book: { $in: matchingBooks.map((b) => b._id) } },
+        { transaction: { $in: matchingTxns.map((t) => t._id) } },
+      ];
+    }
+
+    const total = await Fine.countDocuments(query);
     const fines = await Fine.find(query)
       .populate('user', 'memberId name email role')
       .populate('book', 'bookId title author coverImageUrl')
@@ -152,25 +170,12 @@ router.get('/', async (req, res) => {
       .skip((page - 1) * limit)
       .limit(Number(limit));
 
-    const total = await Fine.countDocuments(query);
-
-    let filtered = fines;
-    if (search) {
-      const q = search.toLowerCase();
-      filtered = fines.filter(
-        (f) =>
-          (f.fineId && f.fineId.toLowerCase().includes(q)) ||
-          (f.user && (f.user.name?.toLowerCase().includes(q) || f.user.memberId?.toLowerCase().includes(q))) ||
-          (f.book && (f.book.title?.toLowerCase().includes(q) || f.book.bookId?.toLowerCase().includes(q))) ||
-          (f.transaction && f.transaction.transactionId?.toLowerCase().includes(q))
-      );
-    }
-
     res.json({
-      fines: filtered,
-      total: filtered.length,
+      fines,
+      total,
+      count: total,
       page: Number(page),
-      totalPages: Math.ceil(total / limit),
+      totalPages: Math.ceil(total / limit) || 1,
     });
   } catch (err) {
     console.error('Fines operation error:', err.message);

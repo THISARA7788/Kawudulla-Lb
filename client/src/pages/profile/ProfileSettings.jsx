@@ -119,9 +119,7 @@ export default function ProfileSettings() {
 
   const getInitials = (n) => {
     if (!n) return 'U';
-    const parts = n.trim().split(' ');
-    if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-    return n.slice(0, 2).toUpperCase();
+    return n.trim().charAt(0).toUpperCase();
   };
 
   return (

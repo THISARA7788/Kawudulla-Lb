@@ -339,7 +339,7 @@ export default function FineManagement() {
                     <th className="py-3.5 px-4 text-[13px] font-bold uppercase tracking-wide text-center whitespace-nowrap" style={{ color: '#881337' }}>Days Overdue</th>
                     <th className="py-3.5 px-4 text-[13px] font-bold uppercase tracking-wide text-center whitespace-nowrap min-w-[120px]" style={{ color: '#881337' }}>Amount</th>
                     <th className="py-3.5 px-4 text-[13px] font-bold uppercase tracking-wide text-center whitespace-nowrap" style={{ color: '#881337' }}>Status</th>
-                    <th className="py-3.5 px-4 text-[13px] font-bold uppercase tracking-wide text-center whitespace-nowrap" style={{ color: '#881337' }}>Actions</th>
+                    <th className="py-3.5 px-4 pr-6 text-[13px] font-bold uppercase tracking-wide text-right whitespace-nowrap" style={{ color: '#881337' }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -352,6 +352,10 @@ export default function FineManagement() {
                       onPay={openPay}
                       onWaive={openWaive}
                       onDelete={(id) => setDeleteTargetId(id)}
+                      onReceipt={(fine) => {
+                        setSelected(fine);
+                        setModal('receipt');
+                      }}
                     />
                   ))}
                 </tbody>

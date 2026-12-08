@@ -1,6 +1,6 @@
 import React from 'react';
 
-export default function FineRow({ fine, index = 0, onView, onPay, onWaive, onDelete }) {
+export default function FineRow({ fine, index = 0, onView, onPay, onWaive, onDelete, onReceipt }) {
   const isSettled = fine.status === 'paid' || fine.status === 'waived';
 
   const statusStyle = {
@@ -44,8 +44,8 @@ export default function FineRow({ fine, index = 0, onView, onPay, onWaive, onDel
           {fine.status === 'waived' ? 'excused' : fine.status}
         </span>
       </td>
-      <td className="py-3 px-4 text-center" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-center gap-1">
+      <td className="py-3 px-4 pr-6 text-right" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-end gap-1">
           {fine.status === 'unpaid' && (
             <button
               onClick={(e) => {
@@ -68,6 +68,19 @@ export default function FineRow({ fine, index = 0, onView, onPay, onWaive, onDel
               title="Excuse Fine"
             >
               <span className="material-symbols-outlined" style={{ fontSize: 18 }}>cancel</span>
+            </button>
+          )}
+          {fine.status === 'paid' && (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                if (onReceipt) onReceipt(fine);
+                else onView(fine);
+              }}
+              className="p-1.5 rounded-lg hover:bg-indigo-50 text-indigo-700 transition-colors cursor-pointer"
+              title="Print Receipt"
+            >
+              <span className="material-symbols-outlined" style={{ fontSize: 18 }}>receipt_long</span>
             </button>
           )}
           <button
