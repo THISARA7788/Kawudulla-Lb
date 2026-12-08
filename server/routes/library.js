@@ -1302,95 +1302,161 @@ router.get('/my-fines', protect, async (req, res) => {
 router.get('/recommended-books', protect, async (req, res) => {
   try {
     const userId = req.user._id;
+    const mongoose = require('mongoose');
 
-    // 1. Fetch user's all past and current transactions
-    const userTransactions = await Transaction.find({ user: userId }).populate('book');
-    
-    // 2. Collect read book IDs and count category and author frequencies
+    // Helper: Fisher-Yates shuffle for fresh recommendations on each load
+    const shuffle = (arr) => {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    };
+
+    // 1. Fetch user's past and current transactions (most recent first so recent interests count more)
+    const userTransactions = await Transaction.find({ user: userId })
+      .sort({ issueDate: -1 })
+      .populate('book');
+
+    // 2. Collect borrowed book IDs and weighted category/author preferences
     const borrowedBookIds = new Set();
-    const categoryCounts = {};
-    const authorCounts = {};
+    const categoryScores = {};
+    const authorScores = {};
 
-    userTransactions.forEach((tx) => {
+    userTransactions.forEach((tx, idx) => {
       if (tx.book) {
         borrowedBookIds.add(tx.book._id.toString());
+        // Give slightly higher weight to more recently borrowed books
+        const weight = idx < 3 ? 2 : 1;
         if (tx.book.category) {
-          categoryCounts[tx.book.category] = (categoryCounts[tx.book.category] || 0) + 1;
+          categoryScores[tx.book.category] = (categoryScores[tx.book.category] || 0) + weight;
         }
         if (tx.book.author) {
-          authorCounts[tx.book.author] = (authorCounts[tx.book.author] || 0) + 1;
+          authorScores[tx.book.author] = (authorScores[tx.book.author] || 0) + weight;
         }
       }
     });
 
-    // Sort categories and authors by frequency descending
-    const topCategories = Object.keys(categoryCounts).sort((a, b) => categoryCounts[b] - categoryCounts[a]);
-    const topAuthors = Object.keys(authorCounts).sort((a, b) => authorCounts[b] - authorCounts[a]);
+    const topCategories = Object.keys(categoryScores).sort((a, b) => categoryScores[b] - categoryScores[a]);
+    const topAuthors = Object.keys(authorScores).sort((a, b) => authorScores[b] - authorScores[a]);
 
     const recommendedBooks = [];
     const recommendedIds = new Set(borrowedBookIds);
 
-    // 3. Find unread books from user's favorite categories
+    const toObjectIds = (idSet) =>
+      Array.from(idSet)
+        .filter((id) => mongoose.Types.ObjectId.isValid(id))
+        .map((id) => new mongoose.Types.ObjectId(id));
+
+    // 3. Pick diverse unread books across user's favorite categories (randomized via $sample)
+    const maxPerCategory = topCategories.length >= 2 ? 2 : 3;
     for (const cat of topCategories) {
       if (recommendedBooks.length >= 5) break;
-      const limit = 5 - recommendedBooks.length;
-      const matchingBooks = await Book.find({
-        isDeleted: { $ne: true },
-        category: cat,
-        _id: { $nin: Array.from(recommendedIds) }
-      }).limit(limit);
+      const needed = Math.min(maxPerCategory, 5 - recommendedBooks.length);
+
+      let matchingBooks = await Book.aggregate([
+        {
+          $match: {
+            isDeleted: { $ne: true },
+            availableCopies: { $gt: 0 },
+            category: cat,
+            _id: { $nin: toObjectIds(recommendedIds) },
+          },
+        },
+        { $sample: { size: needed } },
+      ]);
+
+      // If not enough available books in this category, allow any non-deleted book in it
+      if (matchingBooks.length < needed) {
+        const extra = await Book.aggregate([
+          {
+            $match: {
+              isDeleted: { $ne: true },
+              category: cat,
+              _id: { $nin: toObjectIds(new Set([...recommendedIds, ...matchingBooks.map((b) => b._id.toString())])) },
+            },
+          },
+          { $sample: { size: needed - matchingBooks.length } },
+        ]);
+        matchingBooks = matchingBooks.concat(extra);
+      }
 
       for (const b of matchingBooks) {
         recommendedIds.add(b._id.toString());
         recommendedBooks.push({
-          ...b.toObject(),
-          recommendationReason: `Based on your interest in ${cat}`
+          ...b,
+          recommendationReason: `Based on your interest in ${cat}`,
         });
       }
     }
 
-    // 4. If still under 5 books, look for unread books by favorite authors
+    // 4. Fill remaining slots with unread books by favorite authors (randomized)
     if (recommendedBooks.length < 5 && topAuthors.length > 0) {
       for (const author of topAuthors) {
         if (recommendedBooks.length >= 5) break;
-        const limit = 5 - recommendedBooks.length;
-        const matchingBooks = await Book.find({
-          isDeleted: { $ne: true },
-          author: author,
-          _id: { $nin: Array.from(recommendedIds) }
-        }).limit(limit);
+        const needed = Math.min(2, 5 - recommendedBooks.length);
+        const matchingBooks = await Book.aggregate([
+          {
+            $match: {
+              isDeleted: { $ne: true },
+              author: author,
+              _id: { $nin: toObjectIds(recommendedIds) },
+            },
+          },
+          { $sample: { size: needed } },
+        ]);
 
         for (const b of matchingBooks) {
           recommendedIds.add(b._id.toString());
           recommendedBooks.push({
-            ...b.toObject(),
-            recommendationReason: `From author you read: ${author}`
+            ...b,
+            recommendationReason: `From author you read: ${author}`,
           });
         }
       }
     }
 
-    // 5. Fallback: Fill remaining slots with library's latest / available books
+    // 5. Fallback: Fill remaining slots with a random sample of popular / available library books
     if (recommendedBooks.length < 5) {
-      const limit = 5 - recommendedBooks.length;
-      const fallbackBooks = await Book.find({
-        isDeleted: { $ne: true },
-        _id: { $nin: Array.from(recommendedIds) }
-      }).sort({ createdAt: -1 }).limit(limit);
+      const needed = 5 - recommendedBooks.length;
+      let fallbackBooks = await Book.aggregate([
+        {
+          $match: {
+            isDeleted: { $ne: true },
+            availableCopies: { $gt: 0 },
+            _id: { $nin: toObjectIds(recommendedIds) },
+          },
+        },
+        { $sample: { size: needed } },
+      ]);
+
+      if (fallbackBooks.length < needed) {
+        const extraFallback = await Book.aggregate([
+          {
+            $match: {
+              isDeleted: { $ne: true },
+              _id: { $nin: toObjectIds(new Set([...recommendedIds, ...fallbackBooks.map((b) => b._id.toString())])) },
+            },
+          },
+          { $sample: { size: needed - fallbackBooks.length } },
+        ]);
+        fallbackBooks = fallbackBooks.concat(extraFallback);
+      }
 
       for (const b of fallbackBooks) {
         recommendedIds.add(b._id.toString());
         recommendedBooks.push({
-          ...b.toObject(),
-          recommendationReason: topCategories.length > 0 ? 'Recommended New Addition' : 'Popular in Library'
+          ...b,
+          recommendationReason: topCategories.length > 0 ? 'Discover Something New' : 'Recommended for You',
         });
       }
     }
 
     res.json({
-      recommendations: recommendedBooks.slice(0, 5),
+      recommendations: shuffle(recommendedBooks).slice(0, 5),
       topCategories,
-      hasHistory: topCategories.length > 0
+      hasHistory: topCategories.length > 0,
     });
   } catch (error) {
     console.error('Get recommended books error:', error.message);
