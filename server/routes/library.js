@@ -626,6 +626,33 @@ router.post('/renew', protect, authorize('librarian'), async (req, res) => {
       }),
     ]).catch(err => console.error('Notification error in renew:', err.message));
 
+    // Send renewal email to user (non-blocking)
+    if (user.email) {
+      const { sendEmail, buildLibraryEmailHtml } = require('../utils/emailHelper');
+      const formattedDue = new Date(newDueDate).toLocaleDateString('en-US', {
+        year: 'numeric', month: 'long', day: 'numeric',
+      });
+      sendEmail({
+        to: user.email,
+        subject: `Book Renewed: ${book.title}`,
+        text: `Hello ${user.name}, your borrowing of "${book.title}" has been renewed. New due date: ${formattedDue}.`,
+        html: buildLibraryEmailHtml({
+          title: 'Book Renewal Confirmation',
+          greeting: user.name,
+          bodyHtml: `
+            <p>Your borrowed book has been successfully <strong>renewed</strong>.</p>
+            <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px 16px; margin: 14px 0;">
+              <p style="margin: 4px 0;"><strong>Book Title:</strong> ${book.title}</p>
+              ${book.author ? `<p style="margin: 4px 0;"><strong>Author:</strong> ${book.author}</p>` : ''}
+              ${transaction.transactionId ? `<p style="margin: 4px 0;"><strong>Transaction ID:</strong> ${transaction.transactionId}</p>` : ''}
+              <p style="margin: 4px 0; color: #881337;"><strong>New Due Date:</strong> ${formattedDue}</p>
+            </div>
+          `,
+          footerNote: 'Please return the book on or before the new due date to avoid overdue fines.',
+        }),
+      });
+    }
+
     // Populate borrowedBooks dynamically on user response object for frontend compatibility
     const userObj = user.toObject();
     const activeTxForUser = await Transaction.find({ user: user._id, status: { $in: ['active', 'overdue'] }, returnDate: null })
@@ -1097,6 +1124,35 @@ router.post('/books/import', protect, authorize('librarian'), uploadFile.single(
       return res.status(400).json({ message: 'Required headers (Title, Author) are missing from the CSV file' });
     }
 
+    // Helper to auto-fetch book cover from OpenLibrary / Google Books by ISBN
+    const fetchCoverByIsbn = async (isbnCode) => {
+      if (!isbnCode) return '';
+      // 1. Try OpenLibrary Covers API (fast check with ?default=false)
+      try {
+        const olCheckUrl = `https://covers.openlibrary.org/b/isbn/${isbnCode}-L.jpg?default=false`;
+        const olRes = await fetch(olCheckUrl, { method: 'HEAD', signal: AbortSignal.timeout(3000) });
+        if (olRes.ok) {
+          return `https://covers.openlibrary.org/b/isbn/${isbnCode}-L.jpg`;
+        }
+      } catch (_) {}
+
+      // 2. Fallback to Google Books API
+      try {
+        const gbRes = await fetch(`https://www.googleapis.com/books/v1/volumes?q=isbn:${isbnCode}`, {
+          signal: AbortSignal.timeout(3000)
+        });
+        if (gbRes.ok) {
+          const gbData = await gbRes.json();
+          const thumb = gbData?.items?.[0]?.volumeInfo?.imageLinks?.thumbnail || gbData?.items?.[0]?.volumeInfo?.imageLinks?.smallThumbnail;
+          if (thumb) {
+            return thumb.replace(/^http:\/\//i, 'https://');
+          }
+        }
+      } catch (_) {}
+
+      return '';
+    };
+
     const booksToInsert = [];
     const skippedDuplicates = [];
     const existingIsbns = new Set(
@@ -1150,6 +1206,10 @@ router.post('/books/import', protect, authorize('librarian'), uploadFile.single(
           const cloudName = process.env.CLOUDINARY_CLOUD_NAME || 'hekki8ae';
           coverImageUrl = `https://res.cloudinary.com/${cloudName}/image/upload/library_covers/${publicId}`;
         }
+      }
+      // If still no cover and ISBN exists, auto-fetch from internet (OpenLibrary / Google Books)
+      if (!coverImageUrl && isbn) {
+        coverImageUrl = await fetchCoverByIsbn(isbn);
       }
 
       currentSeq++;

@@ -133,6 +133,29 @@ router.put('/:id/status', protect, authorize('librarian'), async (req, res) => {
       console.error('Error creating user notification:', notifErr);
     }
 
+    // Send approval email to requesting user (non-blocking)
+    if (status === 'approved' && request.user && request.user.email) {
+      const { sendEmail, buildLibraryEmailHtml } = require('../utils/emailHelper');
+      sendEmail({
+        to: request.user.email,
+        subject: `Book Request Approved: ${request.title}`,
+        text: `Hello ${request.user.name}, your book request for "${request.title}" by ${request.author} has been approved.${request.librarianNote ? ` Note: ${request.librarianNote}` : ''}`,
+        html: buildLibraryEmailHtml({
+          title: 'Book Request Approved',
+          greeting: request.user.name,
+          bodyHtml: `
+            <p>Great news! Your book request has been <strong style="color: #15803d;">approved</strong> by the librarian.</p>
+            <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 14px 16px; margin: 14px 0;">
+              <p style="margin: 4px 0;"><strong>Requested Book:</strong> ${request.title}</p>
+              <p style="margin: 4px 0;"><strong>Author:</strong> ${request.author}</p>
+              ${request.librarianNote ? `<p style="margin: 4px 0;"><strong>Librarian Note:</strong> ${request.librarianNote}</p>` : ''}
+            </div>
+          `,
+          footerNote: 'Thank you for helping us grow our school library collection!',
+        }),
+      });
+    }
+
     res.json({ message: 'Book request updated.', request });
   } catch (error) {
     console.error('Update book request status error:', error);

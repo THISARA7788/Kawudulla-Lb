@@ -409,6 +409,30 @@ router.put('/approve/:id', protect, authorize('librarian'), async (req, res) => 
       message: `Your registration has been approved by ${req.user.name}. You can now login.`,
     });
 
+    // Send registration approval email to user (non-blocking)
+    if (user.email) {
+      const { sendEmail, buildLibraryEmailHtml } = require('../utils/emailHelper');
+      sendEmail({
+        to: user.email,
+        subject: 'Welcome to Kawudulla Library — Registration Approved!',
+        text: `Hello ${user.name}, your library registration (${user.memberId || ''}) has been approved by ${req.user.name}. You can now log in to your account.`,
+        html: buildLibraryEmailHtml({
+          title: 'Registration Approved',
+          greeting: user.name,
+          bodyHtml: `
+            <p>Your registration with the <strong>Kawudulla Library Management System</strong> has been <strong style="color: #15803d;">approved</strong>!</p>
+            <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 14px 16px; margin: 14px 0;">
+              ${user.memberId ? `<p style="margin: 4px 0;"><strong>Member ID:</strong> ${user.memberId}</p>` : ''}
+              <p style="margin: 4px 0;"><strong>Role:</strong> ${user.role}</p>
+              <p style="margin: 4px 0;"><strong>Email:</strong> ${user.email}</p>
+            </div>
+            <p>You can now log in using your registered email and password to browse books, check your borrowings, and request new books.</p>
+          `,
+          footerNote: `Approved by ${req.user.name}.`,
+        }),
+      });
+    }
+
     // Return user without password
     const userResponse = await User.findById(user._id).select('-password -resetToken -resetTokenExpiry');
 
